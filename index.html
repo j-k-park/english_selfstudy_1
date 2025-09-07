@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수능 대비 영어 학습 앱</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background-color: #f1f5f9; /* slate-100 */
+        }
+        .tab-button.active {
+            border-color: #3b82f6; /* blue-500 */
+            color: #3b82f6;
+            font-weight: 700;
+        }
+        .draggable {
+            cursor: move;
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .dragging {
+            transform: scale(1.05);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            opacity: 0.8;
+        }
+        .drop-zone {
+            border: 2px dashed #9ca3af;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .drop-zone.over {
+            background-color: #dbeafe; /* blue-100 */
+            border-color: #3b82f6;
+        }
+        .feedback-modal {
+            display: none; position: fixed; z-index: 50; left: 0; top: 0; width: 100%; height: 100%;
+            overflow: auto; background-color: rgba(0,0,0,0.5); align-items: center; justify-content: center;
+        }
+        .feedback-content { animation: fadeIn 0.3s; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .sentence-block .korean {
+            display: none; border-left: 3px solid #3b82f6; padding-left: 1rem; margin-top: 0.5rem; color: #475569;
+        }
+        .pronunciation-score-circle {
+            width: 100px; height: 100px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            background: conic-gradient(#4ade80 var(--p, 0%), #e5e7eb 0); transition: --p 0.5s ease-in-out;
+        }
+        @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+        .mic-button.is-recording {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .ai-feedback-container {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 p-4 sm:p-6 lg:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">자기주도 영어 학습</h1>
+            <p class="text-slate-600 mt-2">지문 분석과 실전 퀴즈로 수능 영어에 자신감을 더하세요.</p>
+        </header>
+
+        <main class="bg-white rounded-2xl shadow-lg p-6 sm:p-8">
+            <div class="mb-6 border-b border-slate-200">
+                <nav class="flex flex-wrap -mb-px" id="tab-container">
+                    <button class="tab-button active font-semibold py-3 px-4 border-b-2 transition" data-tab="analysis">지문 분석</button>
+                    <button class="tab-button font-semibold py-3 px-4 border-b-2 border-transparent transition" data-tab="quiz">실전 퀴즈</button>
+                    <button class="tab-button font-semibold py-3 px-4 border-b-2 border-transparent transition" data-tab="translate">해석하기</button>
+                    <button class="tab-button font-semibold py-3 px-4 border-b-2 border-transparent transition" data-tab="pronounce">발음 연습</button>
+                </nav>
+            </div>
+
+            <div id="tab-content">
+                <!-- Passage Analysis -->
+                <div id="analysis" class="tab-pane active">
+                    <h2 class="text-2xl font-bold mb-6 text-slate-800">The Stressed Brain</h2>
+                    <div class="mb-8 p-6 bg-slate-50 rounded-xl">
+                        <h3 class="text-xl font-bold mb-4">어휘 분석</h3>
+                        <p class="mb-4 text-slate-600">어휘를 클릭하면 지문에서 해당 단어를 하이라이트합니다. 학습한 단어는 <span class="font-bold text-red-500">X</span>를 눌러 삭제하세요.</p>
+                        <div id="vocab-list" class="flex flex-wrap gap-3"></div>
+                    </div>
+                    <div class="p-6 bg-slate-50 rounded-xl">
+                        <h3 class="text-xl font-bold mb-4">문장별 해석</h3>
+                        <p class="mb-4 text-slate-600">영어 문장을 클릭하면 한국어 해석을 확인할 수 있습니다.</p>
+                        <div id="sentence-analysis" class="space-y-6"></div>
+                    </div>
+                </div>
+
+                <!-- Quizzes -->
+                <div id="quiz" class="tab-pane hidden">
+                    <!-- Quiz content remains the same -->
+                    <div class="mb-10 p-6 bg-slate-50 rounded-xl"><h3 class="text-xl font-bold mb-4">Q1: 문장 완성하기 (서술형 대비)</h3><p class="mb-4 text-slate-600">아래 단어들을 드래그하여 올바른 문장을 만드세요.</p><div id="scramble-drop-zone" class="drop-zone min-h-[60px] p-3 rounded-lg bg-white mb-4 flex flex-wrap items-center gap-2"></div><div id="scramble-words" class="flex flex-wrap gap-2"></div><button id="check-scramble" class="mt-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition">정답 확인</button></div>
+                    <div class="mb-10 p-6 bg-slate-50 rounded-xl"><h3 class="text-xl font-bold mb-4">Q2: 빈칸 추론</h3><p class="mb-4 text-slate-600">문맥에 맞는 단어를 선택하세요.</p><p class="text-lg mb-4">But chronic stress can confuse the hippocampus and lead to turning signals for <input type="text" id="blank-input" class="w-28 mx-1 p-1 border-b-2 border-slate-300 focus:border-blue-500 outline-none text-center bg-transparent"> “on” instead of “off.”</p><div id="blank-options" class="flex flex-wrap gap-2"></div><button id="check-blank" class="mt-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition">정답 확인</button></div>
+                    <div class="p-6 bg-slate-50 rounded-xl"><h3 class="text-xl font-bold mb-4">Q3: 글의 순서 배열</h3><p class="mb-4 text-slate-600">주어진 문장들을 드래그하여 올바른 순서로 배열하세요.</p><div id="ordering-container" class="space-y-3"></div><button id="check-order" class="mt-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition">정답 확인</button></div>
+                </div>
+                
+                <!-- Translation Practice -->
+                <div id="translate" class="tab-pane hidden">
+                    <h2 class="text-2xl font-bold mb-6 text-slate-800">AI 해석 피드백</h2>
+                    <p class="mb-6 text-slate-600">각 문장을 직접 해석하고 'AI 피드백 받기'를 눌러 선생님의 따뜻한 조언을 확인해보세요.</p>
+                    <div id="translation-practice-container" class="space-y-8"></div>
+                </div>
+
+                <!-- Pronunciation Practice -->
+                <div id="pronounce" class="tab-pane hidden">
+                    <!-- Pronunciation content remains the same -->
+                    <h2 class="text-2xl font-bold mb-6 text-slate-800">발음 연습하기</h2><p id="pronounce-support-message" class="mb-6 text-slate-600">문장 옆의 <i class="fas fa-volume-up text-blue-500"></i> 버튼으로 발음을 듣고, <i class="fas fa-microphone text-red-500"></i> 버튼을 눌러 따라 말해보세요.</p><div id="pronunciation-practice-container" class="space-y-8"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div id="feedback-modal" class="feedback-modal"><div class="feedback-content bg-white w-11/12 max-w-sm rounded-2xl shadow-xl p-6 text-center"><div id="feedback-icon" class="text-6xl mb-4"></div><p id="feedback-text" class="text-lg font-semibold"></p><button id="close-modal" class="mt-6 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2 px-6 rounded-lg transition">닫기</button></div></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Global Variables & Data ---
+            let draggedItem = null;
+            const vocabData = [
+                { word: 'affects', meaning: '영향을 미치다' }, { word: 'structure', meaning: '구조' },
+                { word: 'demonstrated', meaning: '입증했다' }, { word: 'hippocampus', meaning: '해마' },
+                { word: 'resilient', meaning: '회복력 있는' }, { word: 'regulation', meaning: '조절' },
+                { word: 'sympathetic', meaning: '교감 신경의' }, { word: 'parasympathetic', meaning: '부교감 신경의' },
+                { word: 'chronic', meaning: '만성적인' }, { word: 'cortisol', meaning: '코르티솔' }
+            ];
+            const sentenceData = [
+                { en: "Stress not only affects physical disease but also the very structure of our brains, making us even more likely to experience a drained brain.", kr: "스트레스는 신체적 질병뿐만 아니라 우리 뇌의 바로 그 구조에도 영향을 미쳐, 우리가 뇌 고갈을 경험할 가능성을 더욱 높입니다." },
+                { en: "A number of studies have been done to reveal what happens in healthy people’s brains when they go through something stressful.", kr: "건강한 사람들이 스트레스가 많은 일을 겪을 때 그들의 뇌에서 무슨 일이 일어나는지를 밝히기 위해 수많은 연구가 수행되어 왔습니다." },
+                { en: "One study demonstrated a link between a smaller hippocampus and people who had experienced long­lasting stress.", kr: "한 연구는 더 작은 해마와 장기간의 스트레스를 경험한 사람들 사이의 연관성을 입증했습니다." },
+                { en: "Why does this matter?", kr: "이것이 왜 중요할까요?" },
+                { en: "This part of the brain helps you remain resilient in the face of stress and is involved in mood regulation.", kr: "뇌의 이 부분은 당신이 스트레스에 직면했을 때 회복력을 유지하도록 돕고 기분 조절에 관여합니다." },
+                { en: "It also helps you to monitor the safety of your environment and store dangerous images in your long­term memory so you can avoid them in the future.", kr: "그것은 또한 당신이 환경의 안전을 감시하고 위험한 이미지를 장기 기억에 저장하여 미래에 그것들을 피할 수 있도록 돕습니다." },
+                { en: "It does all these things as part of its duties of regulating your sympathetic and parasympathetic nervous systems.", kr: "그것은 교감 신경계와 부교감 신경계를 조절하는 임무의 일부로 이 모든 일들을 수행합니다." },
+                { en: "But chronic stress can confuse the hippocampus and lead to turning signals for cortisol “on” instead of “off,” which can trap you in a constant state of fight, flight, or freeze.", kr: "그러나 만성 스트레스는 해마를 혼란스럽게 하여 코르티솔 신호를 '끄는' 대신 '켜게' 만들 수 있으며, 이는 당신을 끊임없는 투쟁, 도피, 또는 동결 상태에 가둘 수 있습니다." }
+            ];
+
+            // --- Tab Navigation ---
+            const tabContainer = document.getElementById('tab-container');
+            const tabContent = document.getElementById('tab-content');
+            tabContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('.tab-button');
+                if (!button) return;
+                tabContainer.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                const tabId = button.dataset.tab;
+                tabContent.querySelectorAll('.tab-pane').forEach(pane => {
+                    pane.classList.add('hidden');
+                    if (pane.id === tabId) pane.classList.remove('hidden');
+                });
+            });
+
+            // --- Feedback Modal ---
+            const feedbackModal = document.getElementById('feedback-modal');
+            const feedbackIcon = document.getElementById('feedback-icon');
+            const feedbackText = document.getElementById('feedback-text');
+            const closeModalBtn = document.getElementById('close-modal');
+            function showFeedback(message, type = 'info') {
+                feedbackText.textContent = message;
+                switch (type) {
+                    case 'success':
+                        feedbackIcon.innerHTML = '🎉';
+                        feedbackText.className = 'text-lg font-semibold text-green-500';
+                        break;
+                    case 'error':
+                        feedbackIcon.innerHTML = '🤔';
+                        feedbackText.className = 'text-lg font-semibold text-red-500';
+                        break;
+                    default: // info or warning
+                        feedbackIcon.innerHTML = '💡';
+                        feedbackText.className = 'text-lg font-semibold text-slate-800';
+                        break;
+                }
+                feedbackModal.style.display = 'flex';
+            }
+            closeModalBtn.addEventListener('click', () => feedbackModal.style.display = 'none');
+            feedbackModal.addEventListener('click', (e) => { if (e.target === feedbackModal) feedbackModal.style.display = 'none'; });
+
+            // --- Analysis Tab Logic ---
+            function initAnalysis() {
+                const vocabList = document.getElementById('vocab-list');
+                const sentenceAnalysisContainer = document.getElementById('sentence-analysis');
+                vocabList.innerHTML = '';
+                sentenceAnalysisContainer.innerHTML = '';
+                vocabData.forEach(item => {
+                    const tag = document.createElement('div');
+                    tag.className = 'flex items-center bg-white border border-slate-300 rounded-full px-3 py-1 text-sm font-medium text-slate-700';
+                    tag.innerHTML = `<span class="vocab-word cursor-pointer hover:text-blue-500">${item.word}</span><span class="text-slate-400 mx-2">: ${item.meaning}</span><button class="delete-vocab ml-1 text-red-400 hover:text-red-600 font-bold">X</button>`;
+                    vocabList.appendChild(tag);
+                    tag.querySelector('.vocab-word').addEventListener('click', () => {
+                        sentenceAnalysisContainer.querySelectorAll('.english').forEach(p => {
+                            p.innerHTML = p.textContent.replace(new RegExp(`\\b(${item.word})\\b`, 'gi'), `<span class="bg-yellow-200 rounded px-1">$1</span>`);
+                        });
+                    });
+                    tag.querySelector('.delete-vocab').addEventListener('click', () => tag.remove());
+                });
+                sentenceData.forEach(item => {
+                    const block = document.createElement('div');
+                    block.className = 'sentence-block bg-white p-4 rounded-lg shadow-sm cursor-pointer hover:shadow-md transition';
+                    block.innerHTML = `<p class="english text-lg">${item.en}</p><p class="korean text-base mt-2">${item.kr}</p>`;
+                    sentenceAnalysisContainer.appendChild(block);
+                    block.addEventListener('click', () => {
+                        const koreanEl = block.querySelector('.korean');
+                        koreanEl.style.display = koreanEl.style.display === 'block' ? 'none' : 'block';
+                    });
+                });
+            }
+
+            // --- Quiz Logic ---
+            function initQuizzes() {
+                // Scramble
+                const scrambleWordsContainer = document.getElementById('scramble-words');
+                const scrambleDropZone = document.getElementById('scramble-drop-zone');
+                const checkScrambleBtn = document.getElementById('check-scramble');
+                const scrambleSentence = "Stress affects the very structure of our brains";
+                scrambleDropZone.innerHTML = ''; scrambleWordsContainer.innerHTML = '';
+                scrambleSentence.split(' ').sort(() => Math.random() - 0.5).forEach(word => {
+                    const wordEl = document.createElement('div');
+                    wordEl.textContent = word;
+                    wordEl.className = 'draggable bg-white p-2 rounded-md shadow border cursor-move';
+                    wordEl.draggable = true;
+                    scrambleWordsContainer.appendChild(wordEl);
+                });
+                checkScrambleBtn.onclick = () => {
+                    const droppedWords = Array.from(scrambleDropZone.children).map(el => el.textContent).join(' ');
+                    const isCorrect = droppedWords === scrambleSentence;
+                    showFeedback(isCorrect ? '정답입니다! 완벽한 문장이에요.' : '아쉽네요. 단어 순서를 다시 확인해보세요.', isCorrect ? 'success' : 'error');
+                };
+                
+                // Fill in the blank
+                const blankInput = document.getElementById('blank-input');
+                const blankOptionsContainer = document.getElementById('blank-options');
+                const checkBlankBtn = document.getElementById('check-blank');
+                const blankAnswer = 'cortisol';
+                const blankOptions = ['serotonin', 'dopamine', 'cortisol', 'adrenaline'];
+                blankOptionsContainer.innerHTML = '';
+                blankOptions.sort(() => Math.random() - 0.5).forEach(option => {
+                    const btn = document.createElement('button');
+                    btn.textContent = option;
+                    btn.className = 'bg-white hover:bg-blue-100 text-slate-700 font-semibold py-2 px-4 border border-slate-300 rounded-lg shadow-sm transition';
+                    btn.onclick = () => { blankInput.value = option; };
+                    blankOptionsContainer.appendChild(btn);
+                });
+                checkBlankBtn.onclick = () => {
+                    const isCorrect = blankInput.value.toLowerCase() === blankAnswer;
+                    showFeedback(isCorrect ? '정확해요! 코르티솔이 맞습니다.' : '다시 생각해보세요. 스트레스와 관련된 호르몬입니다.', isCorrect ? 'success' : 'error');
+                };
+                
+                // Ordering
+                const orderingContainer = document.getElementById('ordering-container');
+                const checkOrderBtn = document.getElementById('check-order');
+                const sentencesToOrder = [
+                    { id: 1, text: "This part of the brain helps you remain resilient in the face of stress and is involved in mood regulation." },
+                    { id: 2, text: "It also helps you to monitor the safety of your environment and store dangerous images in your long­term memory." },
+                    { id: 3, text: "But chronic stress can confuse the hippocampus and lead to turning signals for cortisol “on” instead of “off.”" }
+                ];
+                orderingContainer.innerHTML = '';
+                sentencesToOrder.sort(() => Math.random() - 0.5).forEach(sentence => {
+                    const sentenceEl = document.createElement('div');
+                    sentenceEl.textContent = sentence.text;
+                    sentenceEl.dataset.id = sentence.id;
+                    sentenceEl.className = 'draggable bg-white p-4 rounded-lg shadow border cursor-move';
+                    sentenceEl.draggable = true;
+                    orderingContainer.appendChild(sentenceEl);
+                });
+                checkOrderBtn.onclick = () => {
+                    const currentOrder = Array.from(orderingContainer.children).map(el => parseInt(el.dataset.id));
+                    const isCorrect = currentOrder.every((id, index) => id === index + 1);
+                    showFeedback(isCorrect ? '완벽해요! 글의 논리적 흐름을 정확히 파악했네요.' : '순서가 맞지 않아요. 문장 간의 연결을 다시 생각해보세요.', isCorrect ? 'success' : 'error');
+                };
+            }
+            
+            // --- Real AI Feedback with Gemini API ---
+            async function getRealAIFeedback(englishSentence, modelTranslation, userTranslation) {
+                const apiKey = ""; // API key is handled by the environment
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const prompt = `
+                    You are an encouraging and kind AI English teacher for Korean students preparing for the SAT (수능). 
+                    A student has provided their translation of an English sentence into Korean. 
+                    Please compare the student's translation with the provided model answer. 
+                    Give them warm, constructive feedback in Korean. 
+                    Focus on praising their effort and gently guiding them toward a more natural or accurate translation.
+                    Keep the feedback concise and easy to understand for a student.
+
+                    **Original English Sentence:**
+                    ${englishSentence}
+
+                    **Model Korean Translation:**
+                    ${modelTranslation}
+
+                    **Student's Korean Translation:**
+                    ${userTranslation}
+
+                    Please provide your feedback now.
+                `;
+
+                const payload = {
+                    contents: [{ role: "user", parts: [{ text: prompt }] }]
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+                    const result = await response.json();
+                    if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
+                        return result.candidates[0].content.parts[0].text;
+                    } else {
+                        return "피드백을 생성하는 데 문제가 발생했습니다. 잠시 후 다시 시도해주세요.";
+                    }
+                } catch (error) {
+                    console.error("Error fetching AI feedback:", error);
+                    return "AI 피드백 서버에 연결할 수 없습니다. 인터넷 연결을 확인해주세요.";
+                }
+            }
+
+            // --- Translation Practice Logic ---
+            function initTranslationPractice() {
+                const container = document.getElementById('translation-practice-container');
+                container.innerHTML = '';
+                sentenceData.forEach((item) => {
+                    const block = document.createElement('div');
+                    block.className = 'p-6 bg-white rounded-lg shadow-sm';
+                    block.innerHTML = `
+                        <p class="english-sentence text-lg font-medium text-slate-800 mb-3">${item.en}</p>
+                        <textarea class="user-translation w-full p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" rows="3" placeholder="여기에 해석을 입력하세요..."></textarea>
+                        <div class="mt-3 text-right">
+                            <button class="get-feedback-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition">
+                                <i class="fas fa-robot mr-2"></i>AI 피드백 받기
+                            </button>
+                        </div>
+                        <div class="ai-feedback-container mt-4">
+                            <div class="mb-3 p-4 bg-slate-100 border-l-4 border-slate-400 text-slate-700 rounded-r-md">
+                                <h4 class="font-bold mb-2">나의 해석</h4>
+                                <p class="my-answer-text"></p>
+                            </div>
+                            <div class="mb-3 p-4 bg-blue-50 border-l-4 border-blue-400 text-blue-800 rounded-r-md">
+                                <h4 class="font-bold mb-2">모범 답안</h4>
+                                <p class="model-answer-text">${item.kr}</p>
+                            </div>
+                            <div class="p-4 bg-green-50 border-l-4 border-green-400 text-green-800 rounded-r-md">
+                                <h4 class="font-bold mb-2"><i class="fas fa-check-circle mr-2"></i>AI 선생님의 피드백</h4>
+                                <p class="ai-feedback-text"></p>
+                            </div>
+                        </div>
+                    `;
+                    container.appendChild(block);
+                });
+
+                container.addEventListener('click', async (e) => {
+                    const btn = e.target.closest('.get-feedback-btn');
+                    if (btn) {
+                        const parent = btn.closest('.p-6');
+                        const userTranslationArea = parent.querySelector('.user-translation');
+                        const userTranslation = userTranslationArea.value;
+
+                        if (!userTranslation.trim()) {
+                            showFeedback('해석을 먼저 입력해주세요!', 'error');
+                            return;
+                        }
+
+                        const feedbackContainer = parent.querySelector('.ai-feedback-container');
+                        const myAnswerText = feedbackContainer.querySelector('.my-answer-text');
+                        const modelAnswerText = feedbackContainer.querySelector('.model-answer-text').textContent;
+                        const englishSentence = parent.querySelector('.english-sentence').textContent;
+                        const aiFeedbackText = feedbackContainer.querySelector('.ai-feedback-text');
+                        
+                        btn.disabled = true;
+                        btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i>AI가 분석 중...`;
+
+                        const feedback = await getRealAIFeedback(englishSentence, modelAnswerText, userTranslation);
+                        
+                        myAnswerText.textContent = userTranslation;
+                        aiFeedbackText.textContent = feedback;
+                        feedbackContainer.style.display = 'block';
+
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fas fa-robot mr-2"></i>피드백 다시 받기`;
+                    }
+                });
+            }
+
+            // --- Pronunciation Practice Logic ---
+            function initPronunciationPractice() {
+                const container = document.getElementById('pronunciation-practice-container');
+                container.innerHTML = '';
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SpeechRecognition) {
+                    document.getElementById('pronounce-support-message').textContent = '죄송합니다. 이 브라우저는 음성 인식을 지원하지 않습니다. Chrome 브라우저 사용을 권장합니다.';
+                    return;
+                }
+                sentenceData.forEach((item) => {
+                    const block = document.createElement('div');
+                    block.className = 'p-6 bg-white rounded-lg shadow-sm';
+                    block.innerHTML = `<div class="flex items-center justify-between"><p class="text-lg font-medium text-slate-800 flex-1">${item.en}</p><div class="flex items-center ml-4"><button class="listen-btn text-2xl text-blue-500 hover:text-blue-700 transition"><i class="fas fa-volume-up"></i></button><button class="mic-btn ml-4 text-2xl text-red-500 hover:text-red-700 transition"><i class="fas fa-microphone"></i></button></div></div><div class="result-container mt-4 hidden"><div class="flex items-center gap-6"><div class="pronunciation-score-circle"><span class="text-2xl font-bold text-slate-700"></span></div><div><p class="text-sm text-slate-500">AI가 인식한 문장:</p><p class="recognized-text font-medium text-slate-700"></p></div></div></div>`;
+                    container.appendChild(block);
+                    block.querySelector('.listen-btn').addEventListener('click', () => {
+                        const utterance = new SpeechSynthesisUtterance(item.en);
+                        utterance.lang = 'en-US';
+                        speechSynthesis.speak(utterance);
+                    });
+                    block.querySelector('.mic-btn').addEventListener('click', (e) => {
+                        const micButton = e.currentTarget;
+                        if (micButton.classList.contains('is-recording')) return;
+
+                        const resultContainer = block.querySelector('.result-container');
+                        const scoreCircle = resultContainer.querySelector('.pronunciation-score-circle');
+                        const scoreText = scoreCircle.querySelector('span');
+                        const recognizedTextEl = resultContainer.querySelector('.recognized-text');
+                        
+                        const recognition = new SpeechRecognition();
+                        recognition.lang = 'en-US';
+                        recognition.interimResults = false;
+                        
+                        recognition.onstart = () => micButton.classList.add('is-recording');
+                        recognition.onend = () => micButton.classList.remove('is-recording');
+                        
+                        recognition.onresult = (event) => {
+                            const transcript = event.results[0][0].transcript;
+                            const confidence = event.results[0][0].confidence;
+                            recognizedTextEl.textContent = transcript;
+                            // Note: Confidence is not a direct measure of pronunciation accuracy, but we use it for this demo.
+                            const score = Math.round(confidence * 100);
+                            scoreText.textContent = `${score}%`;
+                            scoreCircle.style.setProperty('--p', score);
+                            resultContainer.classList.remove('hidden');
+                        };
+                        
+                        recognition.onerror = (event) => {
+                            recognizedTextEl.textContent = `오류: ${event.error}. 다시 시도해주세요.`;
+                            resultContainer.classList.remove('hidden');
+                        };
+                        
+                        recognition.start();
+                    });
+                });
+            }
+
+            // --- Drag and Drop Logic ---
+            document.addEventListener('dragstart', (e) => { if (e.target.classList.contains('draggable')) { draggedItem = e.target; setTimeout(() => e.target.classList.add('dragging'), 0); } });
+            document.addEventListener('dragend', () => { if (draggedItem) { draggedItem.classList.remove('dragging'); draggedItem = null; } });
+            document.addEventListener('dragover', (e) => { e.preventDefault(); const dropZone = e.target.closest('.drop-zone, #ordering-container'); if (!dropZone) return; const draggable = document.querySelector('.dragging'); if (!draggable) return; if (dropZone.id === 'ordering-container') { const afterElement = [...dropZone.querySelectorAll('.draggable:not(.dragging)')].reduce((closest, child) => { const box = child.getBoundingClientRect(); const offset = e.clientY - box.top - box.height / 2; return (offset < 0 && offset > closest.offset) ? { offset: offset, element: child } : closest; }, { offset: Number.NEGATIVE_INFINITY }).element; if (afterElement == null) { dropZone.appendChild(draggable); } else { dropZone.insertBefore(draggable, afterElement); } } else { dropZone.classList.add('over'); } });
+            document.addEventListener('dragleave', (e) => { const dropZone = e.target.closest('.drop-zone'); if (dropZone) dropZone.classList.remove('over'); });
+            document.addEventListener('drop', (e) => { e.preventDefault(); const dropZone = e.target.closest('.drop-zone'); if (dropZone && draggedItem) { dropZone.classList.remove('over'); dropZone.appendChild(draggedItem); } });
+
+            // --- Initialize App ---
+            initAnalysis();
+            initQuizzes();
+            initTranslationPractice();
+            initPronunciationPractice();
+        });
+    </script>
+</body>
+</html>
